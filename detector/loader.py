@@ -10,6 +10,7 @@ from detector.findings import Origin, SourceFile
 
 MAX_ZIP_BYTES = 50 * 1024 * 1024
 MAX_FILE_BYTES = 1024 * 1024
+MAX_TOTAL_BYTES = 200 * 1024 * 1024  # 압축을 푼 전체 용량 (zip 폭탄 방지)
 SKIP_DIRS = {"node_modules", ".git", "__pycache__", "venv", ".venv"}
 SCAN_EXTS = {
     ".js", ".jsx", ".ts", ".tsx", ".mjs", ".cjs", ".vue", ".svelte", ".html", ".htm",
@@ -80,6 +81,7 @@ def load_zip(data: bytes) -> LoadResult:
     except zipfile.BadZipFile as e:
         raise LoaderError("zip 파일을 열 수 없어요. 올바른 zip 파일인지 확인해 주세요.") from e
     result = LoadResult()
+    total = 0
     with zf:
         for info in zf.infolist():
             if info.is_dir():
@@ -90,6 +92,10 @@ def load_zip(data: bytes) -> LoadResult:
             if info.file_size > MAX_FILE_BYTES:
                 result.skipped.append((path, "1MB를 넘어서 건너뛰었어요"))
                 continue
+            if total + info.file_size > MAX_TOTAL_BYTES:
+                result.skipped.append((path, "전체 용량 한도(압축 해제 기준 200MB)를 넘어서 건너뛰었어요"))
+                continue
+            total += info.file_size
             try:
                 raw = zf.read(info)
             except (zipfile.BadZipFile, RuntimeError, NotImplementedError, OSError):

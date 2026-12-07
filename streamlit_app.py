@@ -40,6 +40,7 @@ tab_zip, tab_index, tab_url, tab_paste = st.tabs(["📦 zip 업로드", "📄 in
 
 
 def _run(kind: str) -> None:
+    st.session_state["result"] = None  # 새 검사가 실패해도 이전 결과가 남아 보이지 않게
     files, skipped, notes, mode, sm_findings = [], [], [], "source", []
     try:
         if kind == "zip":

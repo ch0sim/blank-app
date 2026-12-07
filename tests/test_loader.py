@@ -64,3 +64,11 @@ def test_uploads_and_paste():
 def test_single_top_folder_is_kept_in_path():
     r = load_zip(make_zip({"mygame/src/main.js": "z", "mygame/node_modules/x.js": "q"}))
     assert [f.path for f in r.files] == ["mygame/src/main.js"]
+
+
+def test_zip_total_uncompressed_size_capped(monkeypatch):
+    import detector.loader as loader
+    monkeypatch.setattr(loader, "MAX_TOTAL_BYTES", 2500)
+    r = load_zip(make_zip({f"f{i}.js": "a" * 1000 for i in range(5)}))
+    assert len(r.files) == 2
+    assert any("전체" in why for _, why in r.skipped)
