@@ -9,7 +9,7 @@ from detector.findings import FileKind
 _SERVER_PATH = re.compile(
     r"(^|/)(api|server|functions|backend|netlify/functions|supabase/functions|pages/api)/"
     r"|(^|/)app/(.+/)?route\.(ts|js|mjs)$"
-    r"|(^|/)(server|app)\.(js|ts|mjs|cjs)$"
+    r"|(^|/)server\.(js|ts|mjs|cjs)$"
 )
 _SERVER_TEXT = re.compile(
     r"express\(\)|require\(['\"]express['\"]\)|from ['\"]express['\"]|fastify|['\"]use server['\"]"

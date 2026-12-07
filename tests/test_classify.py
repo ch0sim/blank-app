@@ -19,6 +19,8 @@ from detector.classify import classify
     ("https://x.com/app.js", "anything", "url", "client"),
     ("app/api/x/route.ts", '"use client"\nconst a=1', "zip", "client"),
     ("mygame/api/score.js", "module.exports=(req,res)=>{}", "zip", "server"),
+    ("src/app.js", "const a=1", "zip", "unknown"),
+    ("app.js", "const app = express()", "zip", "server"),
 ])
 def test_classify(path, text, origin, kind):
     assert classify(path, text, origin) == kind
