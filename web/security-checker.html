@@ -1,0 +1,780 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>웹게임 보안 감지기</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Libre+Franklin:wght@400;600;800&family=Noto+Sans+KR:wght@400;600;800&display=swap">
+<style>
+/* VOICE  work tool for beginners: calm, plain Korean, the finding first
+   IDEA   a newspaper graphics desk's inspection sheet: tally on top, then each finding as a clipped report
+   PICTURE the live tally (three big counts and one stacked bar) over the list of findings
+   COLOUR pale pink ground, ink, claret for danger, burnt orange for caution, teal for notes
+   TYPE   Libre Franklin 800 for figures + Noto Sans KR for Korean text
+   LAYOUT laptop: input panel left (360px), results right; phone: title, input, tally, list */
+:root{color-scheme:light dark;--bg:light-dark(#ffe3dc,#1c1512);--ink:light-dark(#1a1817,#f6ece8);--soft:light-dark(#5b4f4b,#c9b8b1);--card:light-dark(#fff7f4,#271d19);--line:light-dark(#e9c3b8,#4a3830);--crit:light-dark(#990f3d,#ff7a9c);--warn:light-dark(#b84a0e,#ff9d5c);--info:light-dark(#0d7680,#58c8d1);--code:light-dark(#2a2220,#120d0b);--codeink:#f3e9e4}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.6 "Noto Sans KR","Libre Franklin",system-ui,sans-serif;overflow-x:clip;word-break:keep-all;overflow-wrap:break-word}
+.band{padding:clamp(20px,3vw,40px) max(4vw,16px)}
+.wrap{max-width:1240px;margin:0 auto}
+h1{font:800 clamp(30px,4.4vw,46px)/1.1 "Libre Franklin","Noto Sans KR",sans-serif;letter-spacing:-.02em;margin:0 0 8px;text-wrap:balance}
+h2{font-size:20px;margin:0 0 10px}
+.lede{color:var(--soft);margin:0;max-width:62ch}
+.grid{display:grid;grid-template-columns:360px minmax(0,1fr);gap:28px;align-items:start}
+.panel{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:18px}
+.tabs{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin-bottom:14px}
+.tabs button{min-height:44px;border:1px solid var(--line);background:transparent;color:var(--ink);border-radius:8px;font-weight:600;font-size:15px;line-height:1.2;font-family:inherit;cursor:pointer;padding:6px}
+.tabs button[aria-selected=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.pane{display:none}.pane.on{display:block}
+.drop{border:2px dashed var(--line);border-radius:10px;padding:22px 14px;text-align:center;cursor:pointer;transition:border-color .15s,background .15s}
+.drop.over{border-color:var(--info);background:color-mix(in srgb,var(--info) 10%,transparent)}
+.drop strong{display:block;font-size:17px;margin-bottom:4px}
+.drop span{color:var(--soft);font-size:14px}
+.hint{font-size:14px;color:var(--soft);margin:10px 0 0}
+label{font-weight:600;font-size:14px;display:block;margin:0 0 4px}
+input[type=text],textarea{width:100%;font:16px/1.5 ui-monospace,Menlo,Consolas,monospace;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink)}
+textarea{min-height:200px;resize:vertical}
+.btn{min-height:44px;padding:8px 16px;border-radius:8px;border:1px solid var(--ink);background:var(--ink);color:var(--bg);font-weight:600;font-size:15px;line-height:1.2;font-family:inherit;cursor:pointer}
+.btn.ghost{background:transparent;color:var(--ink)}
+.btn:focus-visible,.tabs button:focus-visible,.drop:focus-visible,.chip:focus-visible,summary:focus-visible{outline:3px solid var(--info);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:12px}
+.privacy{margin-top:16px;font-size:14px;color:var(--soft);border-top:1px solid var(--line);padding-top:12px}
+.status{font-size:15px;margin:0 0 12px;color:var(--soft)}
+.status.err{color:var(--crit);font-weight:600}
+.tally{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:12px}
+.tally div{border-top:4px solid var(--c,var(--ink));padding-top:6px}
+.tally b{display:block;font:800 clamp(34px,5vw,56px)/1 "Libre Franklin",sans-serif;color:var(--c,var(--ink));font-variant-numeric:tabular-nums}
+.tally span{font-size:14px;color:var(--soft)}
+.bar{display:flex;height:14px;border-radius:7px;overflow:hidden;background:var(--line);margin-bottom:16px}
+.bar i{display:block;height:100%}
+.banner{background:var(--crit);color:#fff;border-radius:10px;padding:14px 16px;margin-bottom:16px;font-weight:600}
+.sample{background:color-mix(in srgb,var(--info) 14%,transparent);border-radius:8px;padding:10px 14px;margin-bottom:14px;font-size:15px}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:14px}
+.chip{min-height:40px;padding:6px 14px;border-radius:20px;border:1px solid var(--line);background:transparent;color:var(--ink);font-weight:600;font-size:14px;line-height:1;font-family:inherit;cursor:pointer}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.f{background:var(--card);border:1px solid var(--line);border-left:6px solid var(--c);border-radius:8px;padding:14px 16px;margin-bottom:12px}
+.f h3{font-size:18px;line-height:1.35;margin:4px 0 6px}
+.tag{display:inline-block;font-size:13px;font-weight:800;color:#fff;background:var(--c);border-radius:4px;padding:1px 8px;margin-right:6px}
+.meta{font-size:14px;color:var(--soft)}
+.meta code{background:transparent;padding:0}
+pre{background:var(--code);color:var(--codeink);border-radius:8px;padding:10px 12px;overflow-x:auto;font:13.5px/1.5 ui-monospace,Menlo,Consolas,monospace;margin:10px 0}
+code{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:.92em;background:color-mix(in srgb,var(--ink) 9%,transparent);border-radius:4px;padding:0 4px;overflow-wrap:anywhere}
+pre code{background:none;padding:0;font-size:inherit;overflow-wrap:normal}
+.why{margin:8px 0}
+details{margin-top:6px}
+summary{cursor:pointer;font-weight:600;min-height:36px;display:flex;align-items:center}
+.fix p,.fix li{margin:6px 0}.fix ul,.fix ol{padding-left:22px;margin:6px 0}
+.empty{padding:30px 16px;text-align:center;background:var(--card);border:1px solid var(--line);border-radius:10px}
+.foot{font-size:14px;color:var(--soft)}
+.foot ul{margin:6px 0;padding-left:20px}
+@media(max-width:860px){.grid{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:520px){.tally{grid-template-columns:repeat(2,minmax(0,1fr))}.f{padding:12px}}
+@media(prefers-reduced-motion:reduce){.drop{transition:none}}
+</style>
+</head>
+<body>
+<header class="band"><div class="wrap">
+  <h1>내 코드에 비밀이 새고 있을까?</h1>
+  <p class="lede">API 키가 그대로 들어 있거나, 점수·포인트·결제 금액을 사용자가 조작할 수 있는 코드를 찾아서 고치는 방법을 알려 줘요. 코드는 고치지 않고 조언만 해요.</p>
+</div></header>
+
+<main class="band" style="padding-top:0"><div class="wrap grid">
+  <section class="panel" aria-label="검사할 코드 넣기">
+    <div class="tabs" role="tablist">
+      <button role="tab" id="t-folder" aria-selected="true" data-p="p-folder">프로젝트 폴더</button>
+      <button role="tab" id="t-zip" aria-selected="false" data-p="p-zip">zip 파일</button>
+      <button role="tab" id="t-files" aria-selected="false" data-p="p-files">index.html 등 파일</button>
+      <button role="tab" id="t-paste" aria-selected="false" data-p="p-paste">코드 붙여넣기</button>
+    </div>
+
+    <div class="pane on" id="p-folder">
+      <div class="drop" tabindex="0" role="button" id="d-folder"><strong>폴더를 여기로 끌어다 놓기</strong><span>또는 눌러서 프로젝트 폴더 고르기</span></div>
+      <input type="file" id="i-folder" webkitdirectory multiple hidden>
+      <p class="hint">node_modules, .git 같은 폴더는 알아서 빼고 검사해요. 브라우저가 "업로드할까요?"라고 물어도 실제로는 어디에도 보내지 않아요.</p>
+    </div>
+    <div class="pane" id="p-zip">
+      <div class="drop" tabindex="0" role="button" id="d-zip"><strong>zip 파일을 여기로 끌어다 놓기</strong><span>또는 눌러서 고르기 (50MB까지)</span></div>
+      <input type="file" id="i-zip" accept=".zip,application/zip" hidden>
+      <p class="hint">프로젝트 폴더를 통째로 압축한 파일을 넣으세요. 어떤 파일이 서버 코드인지 폴더 구조를 보고 구분해요.</p>
+    </div>
+    <div class="pane" id="p-files">
+      <div class="drop" tabindex="0" role="button" id="d-files"><strong>파일을 여기로 끌어다 놓기</strong><span>index.html, .js 파일 여러 개 가능</span></div>
+      <input type="file" id="i-files" multiple hidden>
+      <p class="hint">배포된 사이트에서 저장한 index.html이나 JS 파일처럼 브라우저로 가는 파일을 넣으세요. 모두 "브라우저 코드"로 보고 검사해요.</p>
+    </div>
+    <div class="pane" id="p-paste">
+      <label for="pname">파일 이름 (서버 코드인지 구분할 때 써요)</label>
+      <input type="text" id="pname" value="pasted.js" autocomplete="off" spellcheck="false">
+      <label for="ptext" style="margin-top:10px">코드</label>
+      <textarea id="ptext" spellcheck="false" placeholder="여기에 코드를 붙여넣으세요"></textarea>
+      <div class="row"><button class="btn" id="b-paste">검사하기</button></div>
+    </div>
+
+    <div class="row"><button class="btn ghost" id="b-sample">예시 코드로 다시 보기</button></div>
+    <p class="privacy">모든 검사는 이 화면 안에서만 이뤄져요. 코드와 키는 인터넷으로 나가지 않아요. 인터넷이 끊겨도 동작해요.</p>
+  </section>
+
+  <section aria-live="polite" id="out">
+    <p class="status" id="status">검사 준비 중…</p>
+  </section>
+</div></main>
+
+<footer class="band foot"><div class="wrap">
+  <h2 style="font-size:17px">이 검사기가 못 하는 것</h2>
+  <ul>
+    <li>정해진 규칙으로 찾는 검사라서 모든 문제를 찾지는 못하고, 가끔 문제가 아닌 것을 문제라고 할 수도 있어요.</li>
+    <li>서버가 값을 제대로 확인하는지까지 보장하지는 않아요. "참고"로 나온 항목은 직접 한 번 확인해 보세요.</li>
+    <li>웹 주소로 검사하기와 AI 정밀 검사는 Streamlit 앱 버전에서만 돼요.</li>
+  </ul>
+</div></footer>
+
+<script>
+{
+// ───────── 공통 ─────────
+const SEV_ORDER = {critical:0, warning:1, info:2};
+const SEV_LABEL = {critical:"위험", warning:"주의", info:"참고"};
+const SEV_VAR = {critical:"var(--crit)", warning:"var(--warn)", info:"var(--info)"};
+const KIND_LABEL = {client:"브라우저 코드", server:"서버 코드", config:"설정 파일", unknown:"분류 불확실"};
+const LONG_LINE = 500, WINDOW = 120;
+const has = (re, s) => s.search(re) !== -1;
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const base = p => { const q = p.split("#").pop().split("?")[0]; return q.slice(q.lastIndexOf("/") + 1); };
+const isDotenv = p => base(p).startsWith(".env");
+const gi = (m, g) => m.indices && m.indices[g] ? m.indices[g] : null;
+const firstGroup = (m, n) => { for (let g = 1; g <= n; g++) if (m[g] !== undefined) return gi(m, g)[0]; return m.index; };
+
+function mask(s){ return s.length <= 8 ? "•".repeat(s.length) : s.slice(0,4) + "•".repeat(s.length-6) + s.slice(-2); }
+function maskAll(text, secrets){
+  for (const s of [...new Set(secrets.filter(Boolean))].sort((a,b)=>b.length-a.length)) text = text.split(s).join(mask(s));
+  return text;
+}
+function lineNo(text, start){ let n = 1; for (let i = text.indexOf("\n"); i !== -1 && i < start; i = text.indexOf("\n", i+1)) n++; return n; }
+function snippetAt(text, start, end, secrets){
+  const ln = lineNo(text, start);
+  const ls = start === 0 ? 0 : text.lastIndexOf("\n", start-1) + 1;
+  let le = text.indexOf("\n", start); if (le === -1) le = text.length;
+  if (le - ls > LONG_LINE){
+    let lo = Math.max(ls, start-WINDOW), hi = Math.min(le, end+WINDOW);
+    for (const s of secrets){
+      const idx = text.indexOf(s, Math.max(0, lo - s.length));
+      if (idx !== -1 && idx + s.length <= hi + s.length && (idx < lo || idx + s.length > hi)){ lo = Math.min(lo, idx); hi = Math.max(hi, idx + s.length); }
+    }
+    const snip = (lo > ls ? "…" : "") + text.slice(lo, hi) + (hi < le ? "…" : "");
+    return [ln, start - ls + 1, maskAll(snip, secrets)];
+  }
+  const lines = text.split("\n"), i = ln - 1;
+  const snip = lines.slice(Math.max(0,i-2), Math.min(lines.length,i+3)).map(l => l.length <= LONG_LINE ? l : l.slice(0,LONG_LINE)+"…").join("\n");
+  return [ln, null, maskAll(snip, secrets)];
+}
+
+// ───────── 파일 종류 판정 ─────────
+const SERVER_PATH = /(^|\/)(api|server|functions|backend|netlify\/functions|supabase\/functions|pages\/api)\/|(^|\/)app\/(.+\/)?route\.(ts|js|mjs)$|(^|\/)server\.(js|ts|mjs|cjs)$/;
+const SERVER_TEXT = /express\(\)|require\(['"]express['"]\)|from ['"]express['"]|fastify|['"]use server['"]|Deno\.serve|from (fastapi|flask|django)|import (flask|fastapi|django)|^import os\b|module\.exports\s*=\s*(async\s*)?\(?\s*req\b|export default (async )?function handler/m;
+const CLIENT_PATH = /(^|\/)(public|dist|build|out|\.next\/static)\//;
+const CLIENT_TEXT = /\bdocument\.|\bwindow\.|\buseState\b|\buseEffect\b|['"]use client['"]|\blocalStorage\b|<template>/;
+const CONFIG_NAMES = new Set(["package.json","firebase.json","database.rules.json",".gitignore"]);
+function classify(path, text, origin){
+  if (origin === "upload") return "client";
+  const name = path.slice(path.lastIndexOf("/")+1);
+  if (name.startsWith(".env") || CONFIG_NAMES.has(name) || name.includes(".config.") || name.endsWith(".rules")) return "config";
+  const head = text.slice(0, 4000);
+  if (has(/^\s*['"]use client['"]/, head)) return "client";
+  if (has(SERVER_PATH, path) || has(SERVER_TEXT, head) || name.endsWith(".py")) return "server";
+  const ext = name.includes(".") ? name.slice(name.lastIndexOf(".")).toLowerCase() : "";
+  if ([".html",".htm",".vue",".svelte"].includes(ext) || has(CLIENT_PATH, path) || has(CLIENT_TEXT, head)) return "client";
+  return "unknown";
+}
+
+// ───────── 규칙 헬퍼 ─────────
+const ALL = new Set(["client","server","config","unknown"]), CLIENTISH = new Set(["client","unknown"]);
+function argRange(text, open, limit = 800){
+  const pairs = {"(":")","{":"}","[":"]"}, stack = []; let q = null; const end = Math.min(text.length, open + limit);
+  for (let i = open; i < end; i++){
+    const c = text[i];
+    if (q){ if (c === "\\"){ i++; continue; } if (c === q) q = null; }
+    else if (c === "'" || c === '"' || c === "`") q = c;
+    else if (pairs[c]) stack.push(pairs[c]);
+    else if (stack.length && c === stack[stack.length-1]){ stack.pop(); if (!stack.length) return [open, i+1]; }
+  }
+  return [open, end];
+}
+const CURRENCY = new Set("score scores highscore point points coin coins gold gem gems money balance credit credits exp xp level rank reward rewards win wins diamond diamonds cash ruby rubies ticket tickets".split(" "));
+const STRING_RE = /'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|`(?:\\.|[^`\\])*`/g;
+const splitWords = id => id.replace(/([a-z0-9])([A-Z])/g, "$1_$2").replace(/\$/g, "_").split("_").filter(Boolean).map(w => w.toLowerCase());
+function currencyWord(text, includeStrings){
+  text = includeStrings ? text.replace(/\//g, " ") : text.replace(STRING_RE, " ");
+  for (const m of text.matchAll(/[A-Za-z_$][\w$]*/g)){ const w = splitWords(m[0]); if (w.length && CURRENCY.has(w[w.length-1])) return m[0]; }
+  return null;
+}
+const M = (start, end, o = {}) => Object.assign({start, end}, o);
+
+// ───────── 비밀값 규칙 ─────────
+const WHY_CLIENT = (svc, harm) => `${svc} 키가 브라우저로 내려가는 코드에 들어 있어요. 누구나 개발자 도구(F12)를 열면 이 키를 그대로 볼 수 있어요. 남이 이 키로 ${harm}`;
+const WHY_SERVER = svc => `서버 코드에 ${svc} 키가 직접 적혀 있어요. 브라우저로 가지는 않지만, 코드가 깃허브에 올라가거나 다른 사람에게 공유되면 키도 같이 새어 나가요.`;
+const FIX_KEY = revoke => `1. **먼저 키를 폐기하고 새로 발급하세요.** ${revoke} 코드에서 지우기만 하면 깃 기록과 이미 배포된 파일에 그대로 남아 있어요.
+2. 새 키는 코드에 적지 말고 **서버 쪽 환경변수**에 넣으세요. (예: Vercel·Netlify·Render 설정의 Environment Variables)
+3. 브라우저가 키를 직접 쓰지 말고, 내 서버(API 라우트·서버리스 함수)에 요청하면 서버가 키를 써서 대신 호출하게 바꾸세요.
+
+\`\`\`js
+// 서버 쪽 (예: api/ai.js) — 키는 환경변수에서 읽어요
+export default async function handler(req, res) {
+  const r = await fetch(SERVICE_URL, {
+    headers: { Authorization: \`Bearer \${process.env.SERVICE_API_KEY}\` },
+    method: "POST",
+    body: JSON.stringify(req.body),
+  });
+  res.status(200).json(await r.json());
+}
+
+// 브라우저 쪽 — 키 없이 내 서버만 불러요
+await fetch("/api/ai", { method: "POST", body: JSON.stringify({ message }) });
+\`\`\``;
+const PLACEHOLDER = /your|xxxx|example|placeholder|<|changeme|test123|replace|dummy_?key/i;
+const isPlaceholder = v => !v.trim() || has(PLACEHOLDER, v);
+const B = "(?<![A-Za-z0-9_\\-])", E = "(?![A-Za-z0-9_\\-])";
+const R = (src, fl = "") => new RegExp(src, "gd" + fl);
+const OPENAI = R(B+"sk-(?!ant-)(?:proj-|svcacct-|admin-)?[A-Za-z0-9_\\-]{20,}"+E);
+const ANTHROPIC = R(B+"sk-ant-[A-Za-z0-9_\\-]{20,}"+E);
+const STRIPE = R(B+"(?:sk|rk)_(live|test)_[A-Za-z0-9]{16,}"+E);
+const TOSS = R(B+"(?:live|test)_g?sk_[A-Za-z0-9]{10,}"+E);
+const AWS = R(B+"AKIA[0-9A-Z]{16}"+E);
+const GITHUB = R(B+"(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{22,})"+E);
+const SLACK = R(B+"xox[baprs]-[A-Za-z0-9\\-]{10,}"+E);
+const DISCORD = R(B+"[MNO][A-Za-z0-9_\\-]{23,27}\\.[A-Za-z0-9_\\-]{6}\\.[A-Za-z0-9_\\-]{27,40}"+E);
+const GOOGLE = R(B+"AIza[0-9A-Za-z_\\-]{35}"+E);
+const JWT = R(B+"eyJ[A-Za-z0-9_\\-]{10,}\\.(eyJ[A-Za-z0-9_\\-]{10,})\\.[A-Za-z0-9_\\-]{10,}"+E);
+const DB_URL = /(?:postgres(?:ql)?|mysql|mariadb|mongodb(?:\+srv)?|redis|rediss|amqp):\/\/[^:\s'"`\/@]+:([^@\s'"`]+)@[^\s'"`]+/gd;
+const PORTONE = /\b(?:imp_?(?:api_?)?secret|portone_?(?:api_?|v2_?)?secret|v2_?api_?secret)\b['"]?\s*[:=]\s*['"`]([A-Za-z0-9]{20,})['"`]/gdi;
+const PRIVATE_KEY = /-----BEGIN (?:RSA |EC |DSA |OPENSSH |ENCRYPTED )?PRIVATE KEY-----/g;
+const KNOWN = [OPENAI, ANTHROPIC, STRIPE, TOSS, AWS, GITHUB, SLACK, DISCORD, GOOGLE, JWT, DB_URL, PORTONE];
+
+function jwtRole(p){
+  try { const b = p.replace(/-/g,"+").replace(/_/g,"/"); return JSON.parse(atob(b + "=".repeat((4 - b.length % 4) % 4))).role ?? null; } catch { return null; }
+}
+const nearFirebase = (t, s, e) => { const a = t.slice(Math.max(0, s-300), e+300); return a.includes("authDomain") && a.includes("projectId"); };
+
+function keyRule(id, svc, harm, revoke, re, o = {}){
+  const g = o.group || 0;
+  return {
+    id, title: o.title || `${svc} 키가 코드에 그대로 들어 있어요`, sc: "critical", ss: "warning", kinds: ALL,
+    why: WHY_CLIENT(svc, harm), whyServer: WHY_SERVER(svc), fix: FIX_KEY(revoke),
+    check(f, ctx){
+      if (isDotenv(f.path)) return [];
+      const out = [];
+      for (const m of f.text.matchAll(re)){
+        const v = m[g]; if (isPlaceholder(v)) continue;
+        const extra = o.validate ? o.validate(m, f, ctx) : null;
+        if (extra === false) continue;
+        const [s, e] = gi(m, g);
+        out.push(extra && typeof extra === "object" ? extra : M(s, e, {secret: v}));
+      }
+      return out;
+    }
+  };
+}
+const RULES = [
+  keyRule("secret.openai","OpenAI","AI를 마음껏 써서 요금 폭탄을 맞을 수 있어요.","platform.openai.com의 API keys 메뉴에서 폐기할 수 있어요.",OPENAI),
+  keyRule("secret.anthropic","Anthropic(Claude)","AI를 마음껏 써서 요금 폭탄을 맞을 수 있어요.","console.anthropic.com의 API Keys 메뉴에서 폐기할 수 있어요.",ANTHROPIC),
+  keyRule("secret.stripe","Stripe 비밀","환불·결제 조회·고객 정보 열람 같은 일을 할 수 있어요.","Stripe 대시보드의 Developers → API keys에서 키를 재발급(roll)하세요.",STRIPE,{validate:(m,f,ctx)=>
+    m[1] === "test" ? M(m.index, m.index+m[0].length, {secret:m[0], severity: CLIENTISH.has(ctx.kinds[f.path]) ? "warning" : "info", title:"Stripe 테스트 비밀키가 코드에 들어 있어요"}) : null}),
+  keyRule("secret.toss","토스페이먼츠 시크릿","결제 승인·취소 API를 마음대로 부를 수 있어요.","토스페이먼츠 개발자센터의 API 키 메뉴에서 재발급하세요.",TOSS),
+  keyRule("secret.portone","포트원(아임포트) API 시크릿","결제 조회·취소 API를 마음대로 부를 수 있어요.","포트원 관리자 콘솔의 결제 연동 → 연동 정보에서 재발급하세요.",PORTONE,{group:1}),
+  keyRule("secret.aws","AWS 액세스","서버를 띄워 채굴을 하거나 저장소의 파일을 가져갈 수 있어요.","AWS 콘솔의 IAM → 보안 자격 증명에서 비활성화하고 삭제하세요.",AWS),
+  keyRule("secret.github","GitHub 토큰","내 저장소의 코드를 읽거나 바꿀 수 있어요.","GitHub의 Settings → Developer settings → Tokens에서 삭제하세요.",GITHUB),
+  keyRule("secret.slack","Slack 토큰","내 워크스페이스에 메시지를 보내거나 대화를 읽을 수 있어요.","Slack 앱 설정의 OAuth & Permissions에서 토큰을 재발급하세요.",SLACK),
+  keyRule("secret.discord","Discord 봇 토큰","내 봇을 빼앗아 서버에서 마음대로 움직일 수 있어요.","Discord Developer Portal의 Bot 메뉴에서 Reset Token을 누르세요.",DISCORD),
+  keyRule("secret.google_api","Google API","지도·AI 같은 유료 API를 내 요금으로 쓸 수 있어요.","Google Cloud 콘솔의 사용자 인증 정보에서 키를 삭제하거나 사용 제한을 거세요.",GOOGLE,{validate:(m,f)=>!nearFirebase(f.text,m.index,m.index+m[0].length)}),
+  keyRule("secret.supabase_service_role","Supabase service_role","보안 규칙(RLS)을 모두 무시하고 DB의 모든 데이터를 읽고, 바꾸고, 지울 수 있어요.","Supabase 대시보드의 Project Settings → API에서 JWT secret을 재발급하세요.",JWT,{validate:m=>jwtRole(m[1])==="service_role",title:"Supabase service_role 키(관리자 키)가 코드에 들어 있어요"}),
+  keyRule("secret.db_url","DB 접속 정보(비밀번호 포함)","DB에 직접 접속해서 데이터를 꺼내 가거나 지울 수 있어요.","DB 관리 화면에서 해당 계정의 비밀번호를 바꾸세요.",DB_URL,{group:1,title:"DB 접속 주소에 비밀번호가 들어 있어요",validate:m=>{const p=m[1];return !(/^[${<*]/.test(p)||["password","pass","pw"].includes(p.toLowerCase()));}}),
+];
+RULES.push({id:"secret.private_key",title:"개인 키(private key)가 코드에 들어 있어요",sc:"critical",ss:"warning",kinds:ALL,
+  why:"서명이나 인증에 쓰는 개인 키가 브라우저로 가는 코드에 있어요. 이 키를 가진 사람은 나인 척할 수 있어요.",whyServer:WHY_SERVER("개인"),
+  fix:FIX_KEY("이 키로 등록한 곳(서비스 계정, 인증서 등)에서 키를 폐기하세요."),
+  check:f=>isDotenv(f.path)?[]:[...f.text.matchAll(PRIVATE_KEY)].map(m=>M(m.index,m.index+m[0].length))});
+RULES.push({id:"secret.supabase_anon",title:"Supabase anon 키가 있어요 — 보안 규칙(RLS)을 확인하세요",sc:"info",ss:null,kinds:ALL,
+  why:"anon 키는 원래 브라우저에 넣어도 되는 공개용 키예요. 다만 이 키로 누구나 DB에 요청할 수 있어서, 테이블마다 RLS(행 수준 보안)가 켜져 있지 않으면 남이 데이터를 마음대로 읽고 바꿀 수 있어요.",
+  fix:"Supabase 대시보드 → Table Editor에서 테이블마다 **RLS가 켜져 있는지** 확인하세요. 포인트·결제처럼 중요한 컬럼은 정책으로 막고, 바꾸는 일은 서버(Edge Function)에서만 하세요.\n\n```sql\nalter table profiles enable row level security;\ncreate policy \"본인 프로필만 읽기\" on profiles for select using (auth.uid() = id);\n-- update 정책은 만들지 않고, 포인트 변경은 서버 함수에서 service_role로 처리\n```",
+  check:f=>isDotenv(f.path)?[]:[...f.text.matchAll(JWT)].filter(m=>jwtRole(m[1])==="anon").map(m=>M(m.index,m.index+m[0].length,{secret:m[0]}))});
+RULES.push({id:"secret.firebase_config",title:"Firebase 설정이 있어요 — 보안 규칙을 확인하세요",sc:"info",ss:null,kinds:ALL,
+  why:"Firebase 웹 설정의 apiKey는 원래 공개돼도 되는 값이에요. 대신 Firestore/Realtime Database 보안 규칙이 `allow read, write: if true`처럼 열려 있으면, 이 설정만 가지고 누구나 DB를 바꿀 수 있어요.",
+  fix:"Firebase 콘솔 → Firestore Database → 규칙(Rules)에서 로그인한 본인 데이터만 다룰 수 있게 막으세요. 점수·포인트 같은 값은 클라이언트가 직접 쓰지 못하게 하고, Cloud Functions에서 바꾸세요.\n\n```\nrules_version = '2';\nservice cloud.firestore {\n  match /databases/{db}/documents {\n    match /users/{uid} {\n      allow read: if request.auth != null && request.auth.uid == uid;\n      allow write: if false; // 포인트 변경은 Cloud Functions에서만\n    }\n  }\n}\n```",
+  check:f=>isDotenv(f.path)?[]:[...f.text.matchAll(GOOGLE)].filter(m=>nearFirebase(f.text,m.index,m.index+m[0].length)).map(m=>M(m.index,m.index+m[0].length))});
+RULES.push({id:"secret.firebase_open_rules",title:"Firebase 보안 규칙이 누구나 쓸 수 있게 열려 있어요",sc:"critical",ss:"critical",kinds:new Set(["config"]),
+  why:"보안 규칙이 `if true`로 열려 있어서, 웹에 공개된 Firebase 설정만 있으면 누구나 DB를 읽거나 바꿀 수 있어요. 점수·포인트를 마음대로 바꾸거나 데이터를 통째로 지울 수 있어요.",
+  fix:"규칙을 로그인한 본인 데이터만 다룰 수 있게 바꾸고, 점수·포인트처럼 중요한 값은 클라이언트 쓰기를 막으세요.\n\n```\nmatch /users/{uid} {\n  allow read: if request.auth != null && request.auth.uid == uid;\n  allow write: if false; // 중요한 값은 Cloud Functions에서만 변경\n}\n```",
+  check(f){
+    const name = base(f.path), out = [];
+    if (name.endsWith(".rules") && !name.includes("storage")){
+      for (const m of f.text.matchAll(/allow\s+([a-z,\s]+?)\s*:\s*if\s+true\s*;?/g)){
+        const w = ["write","create","update","delete"].some(x => m[1].includes(x));
+        out.push(M(m.index, m.index+m[0].length, {severity: w?"critical":"warning", title: w?null:"Firestore 규칙이 누구나 읽을 수 있게 열려 있어요"}));
+      }
+    } else if (name === "database.rules.json"){
+      for (const m of f.text.matchAll(/"\.(read|write)"\s*:\s*(?:true|"true")/g)){
+        const w = m[1] === "write";
+        out.push(M(m.index, m.index+m[0].length, {severity: w?"critical":"warning", title: w?null:"Realtime Database 규칙이 누구나 읽을 수 있게 열려 있어요"}));
+      }
+    }
+    return out;
+  }});
+const NAMED = /\b(\w*(?:password|passwd|secret|admin_?pass|api_?key|private_?key|access_?token|auth_?token)\w*)\b['"]?\s*[:=]\s*(['"`])([^'"`\n]{4,200})\2/gdi;
+const NAME_SKIP = /label|placeholder|field|input|error|msg|message|hint|text|title|type|url|path|header|name$/i;
+const VALUE_SKIP = new Set(["password","secret","apikey","api_key","token","true","false","null","undefined"]);
+RULES.push({id:"secret.hardcoded_password",title:"비밀번호나 키로 보이는 값이 코드에 적혀 있어요",sc:"warning",ss:"info",kinds:ALL,
+  why:"변수 이름을 보면 비밀번호나 비밀키인데, 값이 코드에 그대로 적혀 있어요. 브라우저로 가는 코드라면 누구나 볼 수 있어요. 관리자 비밀번호라면 누구나 관리자 화면에 들어갈 수 있어요.",
+  whyServer:"서버 코드에 비밀번호나 키로 보이는 값이 직접 적혀 있어요. 코드가 공유되면 같이 새어 나가요.",
+  fix:"1. 진짜 비밀번호·키라면 바꾸세요(재발급).\n2. 값은 서버 환경변수에 넣고, 확인은 서버에서 하세요. 브라우저에서 `입력값 === 'hunter2'`처럼 비교하면 누구나 정답을 볼 수 있어요.\n3. 관리자 기능이라면 로그인(Firebase Auth, Supabase Auth 등)과 서버 쪽 권한 확인으로 바꾸세요.",
+  check(f){
+    if (isDotenv(f.path)) return [];
+    const out = [];
+    for (const m of f.text.matchAll(NAMED)){
+      const name = m[1], v = m[3];
+      if (has(NAME_SKIP, name) || isPlaceholder(v) || /\s/.test(v) || VALUE_SKIP.has(v.toLowerCase())
+        || ["/","http","${","process.env","import.meta"].some(p => v.startsWith(p)) || KNOWN.some(re => has(re, v))) continue;
+      const [s, e] = gi(m, 3); out.push(M(s, e, {secret: v}));
+    }
+    return out;
+  }});
+
+// ───────── 환경변수 규칙 ─────────
+const PUBLIC_VAR = /(?<![A-Za-z0-9_])((?:NEXT_PUBLIC|VITE|REACT_APP|EXPO_PUBLIC|PUBLIC)_[A-Z0-9_]+)/gd;
+const SECRET_WORD = /SECRET|SERVICE_ROLE|PRIVATE|OPENAI|ANTHROPIC|CLAUDE|GEMINI|PASSWORD|ADMIN_KEY|(?:^|_)SK(?:_|$)|DATABASE_URL|DB_URL|MONGODB|POSTGRES|WEBHOOK_SECRET/;
+function isPublicSecret(name){
+  if (!/^(?:NEXT_PUBLIC|VITE|REACT_APP|EXPO_PUBLIC|PUBLIC)_[A-Z0-9_]+/.test(name)) return false;
+  const two = ["NEXT_PUBLIC_","EXPO_PUBLIC_","REACT_APP_"].some(p => name.startsWith(p));
+  const parts = name.split("_"); const tail = two ? (parts.length > 2 ? parts.slice(2).join("_") : parts[parts.length-1]) : (parts.length > 1 ? parts.slice(1).join("_") : name);
+  return has(SECRET_WORD, tail) && !has(/_(?:BASE_URL|API_URL|ENDPOINT|MODEL|VERSION|REGION)$/, tail);
+}
+RULES.push({id:"env.public_secret",title:"비밀키 환경변수에 '공개용' 접두사가 붙어 있어요",sc:"critical",ss:"critical",kinds:new Set(["config","client","unknown"]),
+  why:"`VITE_`, `NEXT_PUBLIC_`, `REACT_APP_`, `EXPO_PUBLIC_` 같은 접두사가 붙은 환경변수는 빌드할 때 **브라우저 코드 안에 그대로 복사**돼요. .env 파일에 넣었으니 안전하다고 생각하기 쉽지만, 배포된 사이트의 JS 파일을 열면 누구나 이 값을 볼 수 있어요. 바이브 코딩에서 가장 흔한 실수예요.",
+  fix:"1. **먼저 이 키를 폐기하고 새로 발급하세요.** 이미 배포했다면 노출된 상태예요.\n2. 새 키는 접두사 **없이** 저장하세요. 예: `VITE_OPENAI_API_KEY` → `OPENAI_API_KEY`\n3. 접두사 없는 변수는 브라우저에서 읽을 수 없으니, 이 키를 쓰는 코드를 서버(API 라우트, 서버리스 함수, Supabase Edge Function 등)로 옮기고 브라우저는 내 서버만 부르게 하세요.\n\n```js\n// 서버 쪽 (예: api/ai.js)\nconst key = process.env.OPENAI_API_KEY; // 접두사 없음\n```\n\n참고: Supabase `anon` 키, Stripe `publishable` 키, Firebase 설정처럼 **원래 공개용인 값**은 접두사를 붙여도 괜찮아요.",
+  check(f){
+    const out = [];
+    if (isDotenv(f.path)){
+      for (const m of f.text.matchAll(/^\s*(?:export\s+)?([A-Z0-9_]+)\s*=\s*['"]?([^'"\n#]*)/gmd))
+        if (isPublicSecret(m[1])){ const [s,e] = gi(m,1); out.push(M(s, e, {groupKey: m[1]})); }
+      return out;
+    }
+    for (const m of f.text.matchAll(PUBLIC_VAR)) if (isPublicSecret(m[1])){ const [s,e] = gi(m,1); out.push(M(s, e, {groupKey: m[1]})); }
+    return out;
+  }});
+function globRe(p){
+  let r = "";
+  for (let i = 0; i < p.length; i++){
+    const c = p[i];
+    if (c === "*") r += ".*"; else if (c === "?") r += ".";
+    else if (c === "["){ const j = p.indexOf("]", i+1); if (j === -1) r += "\\["; else { let cls = p.slice(i+1, j); if (cls[0] === "!") cls = "^" + cls.slice(1); r += "[" + cls.replace(/\\/g,"\\\\") + "]"; i = j; } }
+    else r += c.replace(/[.+^${}()|\\\/]/g, "\\$&");
+  }
+  return new RegExp("^" + r + "$");
+}
+const ENV_TEMPLATE = [".env.example",".env.sample",".env.template",".env.dist",".env.defaults"];
+RULES.push({id:"env.not_gitignored",title:".env 파일이 깃허브에 올라갈 수 있어요",sc:"warning",ss:"warning",kinds:new Set(["config"]),
+  why:".env 파일에는 보통 비밀키가 들어 있는데, `.gitignore`에 `.env`가 없어서 깃허브에 같이 올라갈 수 있어요. 공개 저장소라면 몇 분 안에 키를 훔쳐 가는 봇들이 있어요.",
+  fix:"1. 프로젝트 맨 위 폴더의 `.gitignore`에 아래 줄을 추가하세요.\n\n```\n.env\n.env.*\n!.env.example\n```\n\n2. 이미 깃허브에 올렸다면 `git rm --cached .env`로 추적을 멈추고, **안에 있던 키는 모두 재발급**하세요. 깃 기록에 남아 있어서 지우는 것만으로는 부족해요.\n3. 다른 사람에게는 값을 비운 `.env.example` 파일을 공유하세요.",
+  check(f, ctx){
+    const name = base(f.path);
+    if (!isDotenv(f.path) || ENV_TEMPLATE.some(t => name.startsWith(t))) return [];
+    const pats = [];
+    for (const g of ctx.files) if (base(g.path) === ".gitignore")
+      for (let line of g.text.split(/\r?\n/)){ line = line.trim(); if (line && !line.startsWith("#") && !line.startsWith("!")) pats.push(line.replace(/^\/+/,"").replace(/^\*\*\//,"").replace(/\/+$/,"")); }
+    return pats.some(p => globRe(p).test(name)) ? [] : [M(0, 0)];
+  }});
+
+// ───────── 조작 가능한 로직 규칙 ─────────
+const SEND_CALLS = /\bfetch\s*(\()|\b[\w$]+\.(?:post|put|patch)\s*(\()|\bnavigator\.sendBeacon\s*(\()|\b[\w$]+\.(?:send|emit)\s*(\()|\$\.ajax\s*(\()/gd;
+function checkSends(f){
+  const out = [];
+  for (const m of f.text.matchAll(SEND_CALLS)){
+    const [lo, hi] = argRange(f.text, firstGroup(m, 5)); const args = f.text.slice(lo, hi);
+    if (m[0].startsWith("fetch") && !has(/\bbody\s*:/, args)) continue;
+    if (currencyWord(args, false)) out.push(M(m.index, m.index + m[0].length));
+  }
+  return out;
+}
+const DB_WRITES = /\.from\s*\(\s*['"`][^'"`]+['"`]\s*\)\s*\.(?:insert|update|upsert)\s*(\()|\b(?:setDoc|updateDoc|addDoc|set|update|push)\s*(\()\s*(?:ref|doc|collection|child)\s*\(|\.(?:ref|doc|child|collection)\s*\([^()]*\)\s*\.(?:set|update|push|add)\s*(\()/gd;
+function checkDbWrite(f){
+  const out = [];
+  for (const m of f.text.matchAll(DB_WRITES)){
+    const open = firstGroup(m, 3), [, hi] = argRange(f.text, open);
+    if (currencyWord(f.text.slice(m.index, hi), true)) out.push(M(m.index, open));
+  }
+  return out;
+}
+RULES.push({id:"logic.client_sends_value",title:"점수·재화 값을 브라우저가 정해서 서버로 보내고 있어요",sc:"critical",ss:null,kinds:CLIENTISH,check:checkSends,
+  why:"브라우저가 계산한 점수·코인·보상 값을 서버에 그대로 보내고 있어요. 브라우저 코드는 사용자가 마음대로 바꿀 수 있어서, 개발자 도구 콘솔에서 `score = 999999` 한 줄이면 랭킹 1위가 되거나 무한 보상을 받을 수 있어요.",
+  fix:"**결과 대신 행동을 보내고, 서버가 직접 계산·검증하게 바꾸세요.**\n\n- 나쁜 예: `{ score: 999999 }` → 서버가 그대로 저장\n- 좋은 예: `{ action: 'enemy_killed', enemyId }` → 서버가 \"이 적은 10점\"이라고 계산해서 더함\n\n서버에서는 말이 안 되는 값을 막으세요. (예: 1초에 100마리 처치, 게임 시간보다 큰 점수, 하루 보상 횟수 초과)\n\n```js\n// 서버 쪽\napp.post('/api/kill', async (req, res) => {\n  const user = await getLoggedInUser(req);\n  const enemy = ENEMIES[req.body.enemyId];         // 점수표는 서버가 가지고 있어요\n  if (!enemy || tooFast(user)) return res.status(400).end();\n  await db.addScore(user.id, enemy.points);\n  res.json({ ok: true });\n});\n```"});
+RULES.push({id:"logic.client_db_write",title:"브라우저에서 DB의 점수·포인트를 직접 바꾸고 있어요",sc:"critical",ss:null,kinds:CLIENTISH,check:checkDbWrite,
+  why:"브라우저 코드가 Supabase나 Firebase에 점수·포인트를 직접 써요. 이 코드가 동작한다는 건, 같은 키를 가진 누구나 콘솔에서 같은 요청을 숫자만 바꿔 보낼 수 있다는 뜻이에요. 포인트 무한 충전이 가능해요.",
+  fix:"1. **DB 쓰기 권한을 막으세요.** Supabase는 RLS 정책에서 이 컬럼의 update를 막고, Firebase는 보안 규칙에서 `allow write: if false`로 막으세요.\n2. 포인트를 바꾸는 일은 **서버 함수**(Supabase Edge Function / Firebase Cloud Functions)로 옮기고, 서버가 조건(출석 여부, 하루 한 번 등)을 확인한 다음 더하게 하세요.\n\n```js\n// 브라우저 — 직접 쓰지 않고 서버 함수를 불러요\nawait supabase.functions.invoke('claim-daily-bonus');\n\n// 서버 함수 — 조건 확인 후 포인트 지급\nif (await alreadyClaimedToday(user.id)) return new Response('이미 받았어요', { status: 400 });\nawait admin.rpc('add_points', { uid: user.id, amount: 100 });\n```"});
+const STORAGE = /\b(?:localStorage|sessionStorage)\s*\.\s*setItem\s*(\()|\b(?:localStorage|sessionStorage)\s*(?:\.\s*([A-Za-z_$][\w$]*)|\[\s*['"`]([^'"`]+)['"`]\s*\])\s*=(?!=)|\bdocument\.cookie\s*=(?!=)/gd;
+RULES.push({id:"logic.storage_currency",title:"코인·점수를 브라우저 저장소에만 보관하고 있어요",sc:"warning",ss:null,kinds:CLIENTISH,
+  why:"localStorage·sessionStorage·쿠키는 사용자가 개발자 도구에서 마음대로 고칠 수 있어요. 혼자 하는 게임이라면 괜찮을 수 있지만, 이 값이 **랭킹·보상·결제·다른 사람과의 거래**와 연결되면 누구나 원하는 만큼 늘릴 수 있어요.",
+  fix:"- 혼자 하는 게임의 진행 상황이라면 그대로 둬도 괜찮아요.\n- 랭킹·보상·유료 아이템과 연결된다면 **진짜 값은 서버 DB에 두고**, 브라우저 저장소는 화면에 보여 주는 임시 복사본으로만 쓰세요. 값을 바꾸는 일은 서버가 검증한 뒤에 하세요.",
+  check(f){
+    const out = [];
+    for (const m of f.text.matchAll(STORAGE)){
+      let target;
+      if (m[1]){ const s = gi(m,1)[0], [, hi] = argRange(f.text, s); target = f.text.slice(s, hi); }
+      else if (m[2] || m[3]) target = m[2] || m[3];
+      else { const end = f.text.indexOf("\n", m.index + m[0].length); target = f.text.slice(m.index + m[0].length, end === -1 ? f.text.length : end); }
+      if (currencyWord(target, true)) out.push(M(m.index, m.index + m[0].length));
+    }
+    return out;
+  }});
+const ADMIN = /\b(?:localStorage|sessionStorage)\s*\.\s*(?:getItem|setItem)\s*\(\s*['"`]\w*(?:admin|role|vip|premium)\w*['"`]|\.role\s*[!=]==?\s*['"`](?:admin|owner|superuser|manager)['"`]|['"`](?:admin|owner|superuser)['"`]\s*[!=]==?\s*[\w$.]+\.role\b|\.email\s*[!=]==?\s*['"`][^'"`\s@]+@[^'"`\s]+['"`]|\bis_?admin\s*[:=]\s*(?:true\b|['"`]true['"`])/gi;
+RULES.push({id:"logic.client_admin_check",title:"관리자 여부를 브라우저에서 판단하고 있어요",sc:"warning",ss:null,kinds:CLIENTISH,
+  why:"관리자인지 아닌지를 브라우저 코드가 정하고 있어요. 사용자는 localStorage 값을 바꾸거나 코드를 고쳐서 관리자 화면을 열 수 있어요. 관리자 이메일이 코드에 적혀 있으면 그것도 누구나 볼 수 있어요.",
+  fix:"화면을 숨기는 건 괜찮지만, **실제 관리자 기능(삭제, 포인트 지급 등)은 서버에서 다시 확인**해야 해요.\n\n- 서버(또는 Supabase RLS / Firebase 규칙)에서 로그인한 사용자의 권한을 DB나 커스텀 클레임으로 확인하세요.\n- 관리자 이메일 목록은 서버 환경변수나 DB에 두세요.\n\n```js\n// 서버 쪽\nconst user = await getLoggedInUser(req);\nif (!(await isAdminInDb(user.id))) return res.status(403).end();\n```",
+  check:f=>[...f.text.matchAll(ADMIN)].map(m=>M(m.index, m.index+m[0].length))});
+const COUPON_LIST = /\b([\w$]*(?:coupon|promo|redeem|gift_?code|code)s?[\w$]*)\s*=\s*\[\s*['"`][^\]]{0,500}\]/gi;
+const COUPON_CMP = /\b[\w$]*(?:coupon|promo|redeem|code)[\w$]*\s*===?\s*['"`][A-Z0-9_\-]{4,}['"`]/gi;
+RULES.push({id:"logic.client_coupon_list",title:"쿠폰·코드 정답이 브라우저 코드에 들어 있어요",sc:"warning",ss:null,kinds:CLIENTISH,
+  why:"쿠폰 코드나 비밀 코드를 브라우저에서 비교하고 있어요. 코드를 열어 보면 정답이 다 보이고, 비교하는 부분을 건너뛰고 보상만 받을 수도 있어요.",
+  fix:"쿠폰 목록과 사용 여부는 **서버 DB에 두고**, 브라우저는 사용자가 입력한 코드만 서버로 보내세요. 서버가 유효한지, 이미 썼는지 확인한 다음 보상을 주게 하세요.\n\n```js\n// 브라우저\nawait fetch('/api/redeem', { method: 'POST', body: JSON.stringify({ code: input.value }) });\n```",
+  check(f){
+    const out = [];
+    for (const m of f.text.matchAll(COUPON_LIST)){
+      const name = m[1].replace(/[$]/g, "\\$");
+      if (has(new RegExp("\\b" + name + "\\s*(?:\\.\\s*(?:includes|indexOf|find|some)\\s*\\(|\\[)", "i"), f.text.slice(m.index + m[0].length))) out.push(M(m.index, m.index+m[0].length));
+    }
+    for (const m of f.text.matchAll(COUPON_CMP)) out.push(M(m.index, m.index+m[0].length));
+    return out;
+  }});
+
+// ───────── 결제 규칙 ─────────
+const PAY_CALL = /\brequestPayment\s*(\()|\bIMP\s*\.\s*request_pay\s*(\()|\bfetch\s*(\()\s*['"`][^'"`]*\/api\/[^'"`]*(?:checkout|pay|payment|order|purchase)[^'"`]*['"`]|\b[\w$]+\.post\s*(\()\s*['"`][^'"`]*\/api\/[^'"`]*(?:checkout|pay|payment|order|purchase)[^'"`]*['"`]/gd;
+const SERVER_CREATE = /\b(?:checkout\.sessions|paymentIntents)\.create\s*(\()/gd;
+const AMOUNT_KV = /\b(amount|price|total\w*|unit_amount)\s*:\s*([^,}\n]+)/g;
+const AMOUNT_SHORT = /[{,]\s*(amount|price|total|totalAmount|totalPrice)\s*(?=[,}])/;
+const FROM_REQUEST = /\b(?:req\.body|req\.query|body\.|request\.json|searchParams|params\.)/;
+const SERVER_RECALC = /\bamount\s*[!=]==?|[!=]==?\s*[\w$.]*\bamount\b|\bprice\s*[!=]==?/;
+const PRODUCT = /product|item|price|catalog|goods/i;
+const FIX_AMOUNT = "**금액은 서버가 정하고, 결제 승인 전에 서버에서 다시 비교하세요.**\n\n1. 브라우저는 `상품 ID`만 서버에 보내요.\n2. 서버가 DB에서 상품 가격을 찾아 주문(orderId, 금액)을 저장해요.\n3. 결제가 끝나면 서버가 결제사 API(토스 `confirm`, 포트원 결제 조회, Stripe webhook)로 **실제 결제 금액이 저장해 둔 주문 금액과 같은지** 확인한 다음에 상품·포인트를 지급해요.\n\n```js\n// 서버 쪽 결제 승인 (토스페이먼츠 예시)\nconst order = await db.orders.find(orderId);\nif (order.amount !== Number(amount)) return res.status(400).json({ message: '금액이 달라요' });\nawait fetch('https://api.tosspayments.com/v1/payments/confirm', { /* 시크릿 키는 서버 환경변수 */ });\n```";
+const nonLiteralAmount = args => [...args.matchAll(AMOUNT_KV)].some(m => !/^(?:[\d_.\s]+|['"`][\d,.\s]+['"`])$/.test(m[2].trim())) || has(AMOUNT_SHORT, args);
+RULES.push({id:"pay.client_amount",title:"결제 금액을 브라우저가 정하고 있어요",sc:"critical",ss:"critical",kinds:new Set(["client","unknown","server"]),
+  why:"결제 금액을 브라우저 코드가 정해서 결제창이나 서버로 보내고 있어요. 사용자가 콘솔에서 금액을 `100`으로 바꿔도 서버가 다시 확인하지 않으면, 100원만 내고 비싼 상품이나 포인트를 받을 수 있어요.",
+  fix:FIX_AMOUNT,
+  check(f, ctx){
+    const out = [];
+    if (ctx.kinds[f.path] === "server"){
+      for (const m of f.text.matchAll(SERVER_CREATE)){
+        const s = gi(m,1)[0], [lo, hi] = argRange(f.text, s);
+        if ([...f.text.slice(lo, hi).matchAll(AMOUNT_KV)].some(v => has(FROM_REQUEST, v[2])))
+          out.push(M(m.index, s, {severity:"critical", why:"서버가 결제를 만들면서 금액을 브라우저가 보낸 값(`req.body` 등)에서 그대로 가져와요. 사용자가 금액을 마음대로 바꿔 보낼 수 있어요."}));
+      }
+      return out;
+    }
+    const recalc = ctx.files.some(g => ctx.kinds[g.path] === "server" && has(SERVER_RECALC, g.text) && has(PRODUCT, g.text));
+    for (const m of f.text.matchAll(PAY_CALL)){
+      const open = firstGroup(m, 4), [lo, hi] = argRange(f.text, open);
+      if (!nonLiteralAmount(f.text.slice(lo, hi))) continue;
+      out.push(recalc ? M(m.index, open, {severity:"info", title:"결제 금액을 브라우저가 보내요 — 서버 확인 코드가 있는지 점검하세요",
+        why:"서버에서 금액을 다시 확인하는 코드가 보여요. 브라우저가 보낸 값이 아니라 상품 가격(DB)과 비교하는지 확인하세요."}) : M(m.index, open));
+    }
+    return out;
+  }});
+const PAY_SIGNAL = /\b(?:paymentKey|imp_uid|merchant_uid|session_id|sessionId|paymentId|payment_id|txId|tx_id)\b/;
+RULES.push({id:"pay.success_page_grant",title:"결제 확인 없이 '성공' 화면에서 포인트·상품을 지급하고 있어요",sc:"critical",ss:null,kinds:CLIENTISH,
+  why:"결제 성공 페이지(또는 콜백)에서 결제사에 진짜 결제됐는지 묻지 않고 바로 포인트·상품을 지급해요. 누구나 결제하지 않고 성공 페이지 주소(`/success?paymentKey=아무거나`)로 들어가기만 하면 보상을 받을 수 있어요.",
+  fix:"**결제 승인과 지급은 반드시 서버에서 하세요.**\n\n1. 성공 페이지는 `paymentKey`, `orderId`, `amount`를 내 서버로 보내기만 해요.\n2. 서버가 결제사 API(토스 `/v1/payments/confirm`, 포트원 결제 단건 조회, Stripe는 webhook)로 결제를 확인하고, 금액이 주문과 같은지 비교해요.\n3. 확인이 끝난 다음에 서버가 포인트·상품을 지급하고, 같은 주문으로 두 번 지급하지 않게 주문 상태를 저장해요.\n\n```js\n// 성공 페이지(브라우저)\nawait fetch('/api/payments/confirm', {\n  method: 'POST',\n  body: JSON.stringify({ paymentKey, orderId, amount }),\n});\n```",
+  check(f){
+    if (!(has(PAY_SIGNAL, f.text) || has(/success|complete|paid|thank/i, f.path))) return [];
+    if (has(/confirm|verif|validat|\/v1\/payments|getPayment|payments\//i, f.text)) return [];
+    return [...checkDbWrite(f), ...checkSends(f)];
+  }});
+RULES.push({id:"pay.webhook_no_verify",title:"결제 웹훅이 진짜 결제사에서 왔는지 확인하지 않아요",sc:"warning",ss:"warning",kinds:new Set(["server"]),
+  why:"웹훅 주소는 누구나 요청을 보낼 수 있어요. 서명(signature)을 확인하지 않으면 누군가 '결제 완료' 이벤트를 가짜로 만들어 보내서 결제 없이 포인트·상품을 받을 수 있어요.",
+  fix:"결제사가 주는 서명 검증 함수를 쓰세요. 웹훅 시크릿은 서버 환경변수에 두세요.\n\n```js\n// Stripe 예시 (Next.js route)\nconst sig = req.headers.get('stripe-signature');\nconst body = await req.text();\nconst event = stripe.webhooks.constructEvent(body, sig, process.env.STRIPE_WEBHOOK_SECRET);\n```\n\n토스페이먼츠·포트원 웹훅은 받은 내용을 그대로 믿지 말고, 결제 ID로 결제사 API를 다시 조회해서 확인하세요.",
+  check(f){
+    if (!f.path.toLowerCase().includes("webhook") && !f.text.toLowerCase().includes("webhook")) return [];
+    if (has(/constructEvent|verifyWebhook|Webhook\.verify|webhooks\.unwrap|svix|[Ss]ignature/, f.text)) return [];
+    const m = f.text.match(/checkout\.session\.\w+|payment_intent\.\w+|\bevent\.type\b|\beventType\b|\bevent_type\b/);
+    return m ? [M(m.index, m.index + m[0].length)] : [];
+  }});
+
+// ───────── 검사 실행 ─────────
+const REVOKE_EXCLUDE = new Set(["secret.firebase_open_rules","secret.supabase_anon","secret.firebase_config"]);
+const loc = f => f.line == null ? f.file : f.column != null ? `${f.file}:${f.line} (위치 ${f.column})` : `${f.file}:${f.line}`;
+const sortKey = (a, b) => SEV_ORDER[a.severity]-SEV_ORDER[b.severity] || (a.file < b.file ? -1 : a.file > b.file ? 1 : 0) || (a.line||0)-(b.line||0) || (a.column||0)-(b.column||0);
+function scan(files){
+  const kinds = {}; for (const f of files) kinds[f.path] = classify(f.path, f.text, f.origin);
+  const ctx = {files, kinds}, raw = [];
+  for (const f of files) for (const r of RULES) if (r.kinds.has(kinds[f.path])) for (const m of r.check(f, ctx)) raw.push([r, m, f]);
+  const secrets = new Set(raw.map(x => x[1].secret).filter(Boolean));
+  for (const f of files) if (isDotenv(f.path)) for (const m of f.text.matchAll(/^\s*(?:export\s+)?[A-Za-z_][A-Za-z0-9_]*\s*=\s*['"]?([^'"\n#]*)/gm)){
+    const v = m[1].trim(); if (v.length >= 8 && !/^[a-z]+$/.test(v)) secrets.add(v);
+  }
+  const secretList = [...secrets], seen = new Set(), items = [];
+  for (const [r, m, f] of raw){
+    const kind = kinds[f.path], serverish = kind === "server" || kind === "config";
+    const sev = m.severity ?? (serverish ? r.ss : r.sc); if (!sev) continue;
+    const [line, col, snip] = snippetAt(f.text, m.start, m.end, secretList);
+    const key = r.id + "\0" + f.path + "\0" + (col == null ? line : col); if (seen.has(key)) continue; seen.add(key);
+    items.push([{rule:r.id, title:m.title || r.title, severity:sev, file:f.path, line, column:col, snippet:snip, kind,
+      why: m.why || (serverish && r.whyServer ? r.whyServer : r.why), fix: m.fix || r.fix, extra:[]}, m.groupKey || m.secret]);
+  }
+  const groups = new Map(), out = [];
+  for (const [fd, k] of items){ if (!k){ out.push(fd); continue; } const gk = fd.rule + "\0" + k; if (!groups.has(gk)) groups.set(gk, []); groups.get(gk).push(fd); }
+  for (const mem of groups.values()){ mem.sort(sortKey); mem[0].extra = mem.slice(1).map(loc); out.push(mem[0]); }
+  out.sort(sortKey);
+  return {findings: out, filesScanned: files.length};
+}
+const criticalSecret = r => r.findings.some(f => f.severity === "critical" && (f.rule.startsWith("secret.") || f.rule === "env.public_secret") && !REVOKE_EXCLUDE.has(f.rule));
+
+// ───────── 파일 읽기 ─────────
+const MAX_ZIP = 50*1024*1024, MAX_FILE = 1024*1024, MAX_TOTAL = 200*1024*1024;
+const SKIP_DIRS = new Set(["node_modules",".git","__pycache__","venv",".venv"]);
+const EXTS = new Set([".js",".jsx",".ts",".tsx",".mjs",".cjs",".vue",".svelte",".html",".htm",".json",".py",".yml",".yaml",".toml",".txt",".rules"]);
+function wanted(path){
+  const parts = path.split("/");
+  if (parts.slice(0,-1).some(p => SKIP_DIRS.has(p)) || ("/" + path).includes("/.next/cache/")) return false;
+  const name = parts[parts.length-1];
+  if (name.startsWith(".env") || name === ".gitignore") return true;
+  return name.includes(".") && EXTS.has(name.slice(name.lastIndexOf(".")).toLowerCase());
+}
+function decode(bytes){
+  if (bytes.subarray(0, 8192).includes(0)) return null;
+  for (const enc of ["utf-8","euc-kr"]){ try { return new TextDecoder(enc, {fatal:true}).decode(bytes); } catch {} }
+  return new TextDecoder("utf-8").decode(bytes);
+}
+function addFile(res, path, bytes, origin){
+  if (bytes.length > MAX_FILE){ res.skipped.push([path, "1MB를 넘어서 건너뛰었어요"]); return; }
+  const text = decode(bytes);
+  if (text === null){ res.skipped.push([path, "텍스트 파일이 아니라서 건너뛰었어요"]); return; }
+  res.files.push({path, text, origin});
+}
+function safePath(name){
+  name = name.replace(/\\/g, "/");
+  if (name.startsWith("/") || /^.:/.test(name)) return null;
+  const out = [];
+  for (const p of name.split("/")){ if (!p || p === ".") continue; if (p === "..") return null; out.push(p); }
+  return out.join("/") || null;
+}
+async function inflate(data){
+  const ds = new DecompressionStream("deflate-raw");
+  return new Uint8Array(await new Response(new Blob([data]).stream().pipeThrough(ds)).arrayBuffer());
+}
+async function loadZip(buf){
+  if (buf.byteLength > MAX_ZIP) throw new Error("zip 파일이 50MB를 넘어요. node_modules 같은 폴더를 빼고 다시 압축해 주세요.");
+  const u8 = new Uint8Array(buf), dv = new DataView(buf); let eocd = -1;
+  for (let i = u8.length - 22; i >= Math.max(0, u8.length - 65557); i--) if (dv.getUint32(i, true) === 0x06054b50){ eocd = i; break; }
+  if (eocd < 0) throw new Error("zip 파일을 열 수 없어요. 올바른 zip 파일인지 확인해 주세요.");
+  const count = dv.getUint16(eocd+10, true); let p = dv.getUint32(eocd+16, true);
+  if (p === 0xffffffff) throw new Error("이 zip 형식(ZIP64)은 아직 못 읽어요. 크기를 줄여 다시 압축해 주세요.");
+  const res = {files:[], skipped:[]}; let total = 0;
+  for (let n = 0; n < count; n++){
+    if (p + 46 > u8.length || dv.getUint32(p, true) !== 0x02014b50) throw new Error("zip 파일이 손상된 것 같아요. 다시 압축해 주세요.");
+    const flags = dv.getUint16(p+8, true), method = dv.getUint16(p+10, true), csize = dv.getUint32(p+20, true), usize = dv.getUint32(p+24, true);
+    const nl = dv.getUint16(p+28, true), xl = dv.getUint16(p+30, true), cl = dv.getUint16(p+32, true), off = dv.getUint32(p+42, true);
+    const nb = u8.subarray(p+46, p+46+nl);
+    let raw; if (flags & 0x800) raw = new TextDecoder().decode(nb); else { try { raw = new TextDecoder("utf-8",{fatal:true}).decode(nb); } catch { raw = new TextDecoder("euc-kr").decode(nb); } }
+    p += 46 + nl + xl + cl;
+    if (raw.endsWith("/")) continue;
+    const path = safePath(raw); if (!path || !wanted(path)) continue;
+    if (usize > MAX_FILE){ res.skipped.push([path, "1MB를 넘어서 건너뛰었어요"]); continue; }
+    if (total + usize > MAX_TOTAL){ res.skipped.push([path, "전체 용량 한도(압축 해제 기준 200MB)를 넘어서 건너뛰었어요"]); continue; }
+    total += usize;
+    if (flags & 1){ res.skipped.push([path, "암호가 걸린 파일이라 건너뛰었어요"]); continue; }
+    try {
+      const ds = off + 30 + dv.getUint16(off+26, true) + dv.getUint16(off+28, true), data = u8.subarray(ds, ds + csize);
+      let bytes; if (method === 0) bytes = data; else if (method === 8) bytes = await inflate(data); else throw 0;
+      addFile(res, path, bytes, "zip");
+    } catch { res.skipped.push([path, "압축을 풀 수 없어서 건너뛰었어요"]); }
+  }
+  return res;
+}
+async function loadFolder(list){ // list: [{path, file}]
+  const res = {files:[], skipped:[]}; let total = 0;
+  for (const {path, file} of list){
+    const sp = safePath(path); if (!sp || !wanted(sp)) continue;
+    if (file.size > MAX_FILE){ res.skipped.push([sp, "1MB를 넘어서 건너뛰었어요"]); continue; }
+    if (total + file.size > MAX_TOTAL){ res.skipped.push([sp, "전체 용량 한도(200MB)를 넘어서 건너뛰었어요"]); continue; }
+    total += file.size; addFile(res, sp, new Uint8Array(await file.arrayBuffer()), "zip");
+  }
+  return res;
+}
+async function loadUploads(files){
+  const res = {files:[], skipped:[]};
+  for (const f of files) addFile(res, f.name, new Uint8Array(await f.arrayBuffer()), "upload");
+  return res;
+}
+async function walkEntry(entry, prefix, out){
+  if (entry.isFile){ out.push({path: prefix + entry.name, file: await new Promise((ok, no) => entry.file(ok, no))}); return; }
+  if (!entry.isDirectory || SKIP_DIRS.has(entry.name)) return;
+  const reader = entry.createReader();
+  for (;;){ const batch = await new Promise((ok, no) => reader.readEntries(ok, no)); if (!batch.length) break; for (const e of batch) await walkEntry(e, prefix + entry.name + "/", out); }
+}
+
+// ───────── 마크다운 표시 ─────────
+const inline = s => esc(s).replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*(.+?)\*\*/g, "<strong>$1</strong>");
+function md(src){
+  const parts = src.split(/^```/m); let html = "";
+  parts.forEach((part, i) => {
+    if (i % 2){ const nl = part.indexOf("\n"); html += `<pre><code>${esc(part.slice(nl+1).replace(/\n$/, ""))}</code></pre>`; return; }
+    for (const block of part.split(/\n\s*\n/)){
+      const lines = block.split("\n").filter(l => l.trim()); if (!lines.length) continue;
+      if (lines.every(l => /^- /.test(l))) html += "<ul>" + lines.map(l => `<li>${inline(l.slice(2))}</li>`).join("") + "</ul>";
+      else if (lines.every(l => /^\d+\. /.test(l))) html += `<ol start="${parseInt(lines[0])}">` + lines.map(l => `<li>${inline(l.replace(/^\d+\. /, ""))}</li>`).join("") + "</ol>";
+      else html += `<p>${lines.map(inline).join("<br>")}</p>`;
+    }
+  });
+  return html;
+}
+
+// ───────── 보고서 ─────────
+function report(r, skipped){
+  const d = new Date(), pad = n => String(n).padStart(2, "0");
+  const counts = s => r.findings.filter(f => f.severity === s).length;
+  const L = ["# 클라이언트 노출 보안 점검 보고서", "", `- 검사 일시: ${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`,
+    `- 검사한 파일: ${r.filesScanned}개`, "", "## 요약", "", Object.keys(SEV_ORDER).map(s => `${SEV_LABEL[s]} ${counts(s)}개`).join(" / "), ""];
+  if (!r.findings.length) L.push("규칙상 발견된 문제가 없어요. 단, 서버 쪽 검증까지 보장하진 않아요.", "");
+  for (const s of Object.keys(SEV_ORDER)){
+    const g = r.findings.filter(f => f.severity === s); if (!g.length) continue;
+    L.push(`## ${SEV_LABEL[s]}`, "");
+    for (const f of g){
+      L.push(`### [${SEV_LABEL[s]}] ${f.title}`, "", `- 위치: \`${loc(f)}\` (${KIND_LABEL[f.kind]})`);
+      if (f.extra.length) L.push(`- 같은 문제가 있는 다른 곳 (${f.extra.length}곳): ` + f.extra.map(x => "`" + x + "`").join(", "));
+      if (f.snippet) L.push("", "```", f.snippet, "```");
+      L.push("", "**왜 위험한가요?**", "", f.why, "", "**어떻게 고치나요?**", "", f.fix, "");
+    }
+  }
+  if (skipped.length) L.push("## 건너뛴 파일", "", ...skipped.map(([p, w]) => `- \`${p}\`: ${w}`), "");
+  L.push("---", "이 보고서는 정적 분석 결과예요. 코드를 실행하거나 실제로 공격해 보지 않았어요.");
+  return L.join("\n");
+}
+
+// ───────── 화면 ─────────
+const out = document.getElementById("out");
+let current = null, filter = "all";
+function setStatus(msg, err){ out.innerHTML = `<p class="status${err ? " err" : ""}">${esc(msg)}</p>`; }
+function render(){
+  if (!current) return;
+  const {result: r, skipped, sample} = current;
+  const n = s => r.findings.filter(f => f.severity === s).length, total = r.findings.length;
+  const list = r.findings.filter(f => filter === "all" || f.severity === filter);
+  let h = "";
+  if (sample) h += `<div class="sample">지금 보이는 건 <strong>예시 프로젝트</strong>를 검사한 결과예요. 왼쪽에 내 코드를 넣으면 바뀌어요.</div>`;
+  h += `<h2>${total ? `문제로 보이는 곳 ${total}개를 찾았어요` : "규칙에 걸린 문제가 없어요"}</h2>`;
+  h += `<div class="tally">${["critical","warning","info"].map(s => `<div style="--c:${SEV_VAR[s]}"><b>${n(s)}</b><span>${SEV_LABEL[s]}</span></div>`).join("")}<div><b>${r.filesScanned}</b><span>검사한 파일</span></div></div>`;
+  if (total) h += `<div class="bar" role="img" aria-label="위험 ${n("critical")}, 주의 ${n("warning")}, 참고 ${n("info")}">${["critical","warning","info"].map(s => n(s) ? `<i style="width:${n(s)/total*100}%;background:${SEV_VAR[s]}"></i>` : "").join("")}</div>`;
+  if (criticalSecret(r)) h += `<div class="banner">이 키는 이미 노출됐을 수 있어요. 코드에서 지우기 전에 먼저 키를 폐기(재발급)하세요. 지우기만 하면 깃 기록과 배포된 파일에 그대로 남아 있어요.</div>`;
+  if (total){
+    h += `<div class="chips" role="group" aria-label="위험도로 거르기">${[["all","전체 " + total],["critical","위험 " + n("critical")],["warning","주의 " + n("warning")],["info","참고 " + n("info")]].map(([k, t]) => `<button class="chip" data-f="${k}" aria-pressed="${filter === k}">${t}</button>`).join("")}</div>`;
+    h += list.map((f, i) => `<article class="f" style="--c:${SEV_VAR[f.severity]}">
+      <div><span class="tag">${SEV_LABEL[f.severity]}</span><span class="meta"><code>${esc(loc(f))}</code> · ${KIND_LABEL[f.kind]}</span></div>
+      <h3>${esc(f.title)}</h3>
+      ${f.extra.length ? `<p class="meta">같은 문제가 ${f.extra.length}곳 더 있어요: ${f.extra.map(x => `<code>${esc(x)}</code>`).join(", ")}</p>` : ""}
+      ${f.snippet ? `<pre><code>${esc(f.snippet)}</code></pre>` : ""}
+      <div class="why">${md(f.why)}</div>
+      <details${i === 0 ? " open" : ""}><summary>이렇게 고치세요</summary><div class="fix">${md(f.fix)}</div></details>
+    </article>`).join("");
+  } else {
+    h += `<div class="empty"><p><strong>API 키나 조작 가능한 점수·결제 코드를 찾지 못했어요.</strong></p><p class="meta">규칙으로 찾을 수 있는 것만 본 결과예요. 서버가 값을 제대로 확인하는지는 직접 한 번 더 확인해 주세요.</p></div>`;
+  }
+  if (skipped.length) h += `<details><summary>건너뛴 파일 ${skipped.length}개</summary><ul class="meta">${skipped.map(([p, w]) => `<li><code>${esc(p)}</code>: ${esc(w)}</li>`).join("")}</ul></details>`;
+  h += `<div class="row"><button class="btn" id="b-dl">보고서 파일로 저장 (.md)</button><button class="btn ghost" id="b-copy">보고서 복사</button><span class="meta" id="copied"></span></div>`;
+  out.innerHTML = h;
+}
+out.addEventListener("click", async e => {
+  const chip = e.target.closest(".chip"); if (chip){ filter = chip.dataset.f; render(); return; }
+  if (!current) return;
+  const text = report(current.result, current.skipped);
+  if (e.target.id === "b-dl"){
+    const a = document.createElement("a"); a.href = URL.createObjectURL(new Blob([text], {type:"text/markdown;charset=utf-8"}));
+    a.download = "security-report.md"; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  } else if (e.target.id === "b-copy"){
+    try { await navigator.clipboard.writeText(text); document.getElementById("copied").textContent = "복사했어요"; }
+    catch { document.getElementById("copied").textContent = "복사가 막혀 있어요. 저장 버튼을 써 주세요."; }
+  }
+});
+async function run(loader, sample = false){
+  setStatus("검사하는 중…");
+  try {
+    const res = await loader();
+    if (!res.files.length){ setStatus("검사할 파일을 찾지 못했어요. 지원하는 파일(js, ts, html, vue, env 등)이 있는지 확인해 주세요.", true); return; }
+    filter = "all"; current = {result: scan(res.files), skipped: res.skipped, sample}; render();
+  } catch (err) { current = null; setStatus(err && err.message ? err.message : "검사하다가 문제가 생겼어요. 다시 시도해 주세요.", true); }
+}
+window.__scan = scan; // 확인용
+
+// 탭
+const tabs = [...document.querySelectorAll("[role=tab]")];
+tabs.forEach(t => t.addEventListener("click", () => {
+  tabs.forEach(x => { x.setAttribute("aria-selected", x === t); document.getElementById(x.dataset.p).classList.toggle("on", x === t); });
+}));
+// 고르기 + 끌어다 놓기
+function wire(dropId, inputId, onFiles, onDrop){
+  const d = document.getElementById(dropId), inp = document.getElementById(inputId);
+  d.addEventListener("click", () => inp.click());
+  d.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " "){ e.preventDefault(); inp.click(); } });
+  inp.addEventListener("change", () => { if (inp.files.length) onFiles([...inp.files]); inp.value = ""; });
+  d.addEventListener("dragover", e => { e.preventDefault(); d.classList.add("over"); });
+  d.addEventListener("dragleave", () => d.classList.remove("over"));
+  d.addEventListener("drop", e => { e.preventDefault(); d.classList.remove("over"); onDrop(e.dataTransfer); });
+}
+async function handleDrop(dt){
+  const entries = [...dt.items || []].map(i => i.webkitGetAsEntry && i.webkitGetAsEntry()).filter(Boolean);
+  const files = [...dt.files];
+  if (files.length === 1 && /\.zip$/i.test(files[0].name) && !(entries[0] && entries[0].isDirectory)) return run(async () => loadZip(await files[0].arrayBuffer()));
+  if (entries.some(e => e.isDirectory)) return run(async () => { const list = []; for (const e of entries) await walkEntry(e, "", list); return loadFolder(list); });
+  return run(() => loadUploads(files));
+}
+wire("d-folder", "i-folder", fs => run(() => loadFolder(fs.map(f => ({path: f.webkitRelativePath || f.name, file: f})))), handleDrop);
+wire("d-zip", "i-zip", fs => run(async () => loadZip(await fs[0].arrayBuffer())), handleDrop);
+wire("d-files", "i-files", fs => run(() => loadUploads(fs)), handleDrop);
+document.getElementById("b-paste").addEventListener("click", () => {
+  const text = document.getElementById("ptext").value;
+  if (!text.trim()){ setStatus("코드를 먼저 붙여넣어 주세요.", true); return; }
+  run(async () => ({files: [{path: document.getElementById("pname").value.trim() || "pasted.js", text, origin: "paste"}], skipped: []}));
+});
+
+// 예시 프로젝트 (가짜 키, 실제로 쓸 수 없는 값)
+const SAMPLE = [
+  {path:"my-game/.env", origin:"zip", text:"VITE_SUPABASE_URL=https://abcd1234.supabase.co\nVITE_OPENAI_API_KEY=sk-proj-Q7mZ2kLp9VxR4tYw8NbC3dFh6JsA1gEu\n"},
+  {path:"my-game/.gitignore", origin:"zip", text:"node_modules\ndist\n"},
+  {path:"my-game/src/game.js", origin:"zip", text:`import { supabase } from "./db.js";
+
+let score = 0;
+let coins = Number(localStorage.getItem("coins") || 0);
+
+export function onEnemyKilled(enemy) {
+  score += enemy.points;
+  coins += 5;
+  localStorage.setItem("coins", coins);
+}
+
+export async function gameOver(user) {
+  await fetch("/api/ranking", {
+    method: "POST",
+    body: JSON.stringify({ userId: user.id, score }),
+  });
+  await supabase.from("profiles").update({ points: coins }).eq("id", user.id);
+}
+
+const ai = await fetch("https://api.openai.com/v1/chat/completions", {
+  headers: { Authorization: \`Bearer \${import.meta.env.VITE_OPENAI_API_KEY}\` },
+});
+`},
+  {path:"my-game/src/shop.js", origin:"zip", text:`export function buyGems(pack) {
+  const total = pack.price * pack.count;
+  tossPayments.requestPayment("카드", {
+    amount: total,
+    orderId: crypto.randomUUID(),
+    orderName: pack.name,
+  });
+}
+
+const COUPONS = ["WELCOME100", "VIP2025"];
+export const isValid = code => COUPONS.includes(code);
+`},
+];
+document.getElementById("b-sample").addEventListener("click", () => run(async () => ({files: SAMPLE, skipped: []}), true));
+run(async () => ({files: SAMPLE, skipped: []}), true);
+}
+</script>
+</body>
+</html>
