@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import posixpath
+import re
 from dataclasses import dataclass
 from typing import Callable, Iterable, Literal
 
@@ -20,6 +21,7 @@ class Match:
     title: str | None = None
     why: str | None = None
     fix: str | None = None
+    group_key: str | None = None  # 같은 값이면 '외 N곳'으로 묶는다 (없으면 secret으로 묶음)
 
 
 @dataclass
@@ -78,3 +80,31 @@ def arg_range(text: str, open_idx: int, limit: int = 800) -> tuple[int, int]:
                 return open_idx, i + 1
         i += 1
     return open_idx, end
+
+
+CURRENCY_WORDS = {
+    "score", "scores", "highscore", "point", "points", "coin", "coins", "gold", "gem", "gems",
+    "money", "balance", "credit", "credits", "exp", "xp", "level", "rank", "reward", "rewards",
+    "win", "wins", "diamond", "diamonds", "cash", "ruby", "rubies", "ticket", "tickets",
+}
+_IDENT = re.compile(r"[A-Za-z_$][\w$]*")
+_STRING = re.compile(r"'(?:\\.|[^'\\])*'|\"(?:\\.|[^\"\\])*\"|`(?:\\.|[^`\\])*`")
+
+
+def split_words(ident: str) -> list[str]:
+    """playerScore → ['player', 'score'], total_coins → ['total', 'coins']."""
+    parts = re.sub(r"([a-z0-9])([A-Z])", r"\1_\2", ident).replace("$", "_").split("_")
+    return [p.lower() for p in parts if p]
+
+
+def currency_word(text: str, *, include_strings: bool) -> str | None:
+    """text 안의 이름 중 마지막 낱말이 재화 단어인 것을 하나 돌려준다."""
+    if not include_strings:
+        text = _STRING.sub(" ", text)
+    else:
+        text = text.replace("/", " ")
+    for m in _IDENT.finditer(text):
+        words = split_words(m.group(0))
+        if words and words[-1] in CURRENCY_WORDS:
+            return m.group(0)
+    return None
