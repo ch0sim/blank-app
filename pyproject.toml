@@ -1,12 +1,24 @@
 [project]
-name = "blank-app-template"
+name = "client-exposure-detector"
 version = "0.1.0"
-description = "A simple Streamlit app template."
+description = "웹게임·웹앱 코드에서 클라이언트에 노출된 비밀값과 조작 가능한 로직을 찾아 조언하는 도구"
 readme = "README.md"
 requires-python = ">=3.14"
 dependencies = [
+    "anthropic>=2.17.0",
+    "httpx>=0.29.0",
     "streamlit>=1.60.0",
 ]
 
 [tool.uv]
 package = false
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-p no:anyio"
